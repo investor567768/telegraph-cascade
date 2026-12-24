@@ -19,7 +19,7 @@ if grep -rn "—" README.md SECURITY.md DATA-SOURCES.md docs/*.md public/index.h
 fi
 
 echo "[3/6] Telegraph protocol, cascade engine and monitor"
-node --test tools/telegraph.test.mjs tools/cascade.test.mjs tools/signals.test.mjs tools/grid.test.mjs
+node --test tools/telegraph.test.mjs tools/cascade.test.mjs tools/signals.test.mjs tools/grid.test.mjs tools/grid-detonate.test.mjs
 
 echo "[4/6] REST, replay, Detonate, Footprint, MCP and webhooks"
 if [[ "${CASCADE_OFFLINE:-0}" == "1" ]]; then node tools/test_api.mjs; else CASCADE_LIVE=1 node tools/test_api.mjs; fi

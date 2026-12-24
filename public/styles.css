@@ -493,6 +493,15 @@ svg.icon {
   stroke: rgb(255 111 125 / 0.65);
   stroke-dasharray: none;
 }
+.state.simulated {
+  fill: color-mix(in srgb, var(--simulated) 16%, transparent);
+  stroke: color-mix(in srgb, var(--simulated) 70%, transparent);
+  stroke-dasharray: none;
+}
+.grid-inputs {
+  display: grid;
+  gap: inherit;
+}
 .state-name {
   font: 520 15px var(--mono);
   letter-spacing: 0.2em;
@@ -1500,6 +1509,7 @@ pre {
 input[type="text"],
 input[type="search"],
 input[type="date"],
+input[type="number"],
 select,
 textarea {
   width: 100%;

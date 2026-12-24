@@ -8,7 +8,7 @@ import { readGridEvents, MINERS } from "../api/_lib/capabilities.js";
 import { ask } from "../api/_lib/telegraph.js";
 
 const N = (id) => `https://nemweb.com.au/Reports/CURRENT/Market_Notice/NEMITWEB1_MKTNOTICE_20261112.R${id}`;
-const QUOTE = "AEMO has been advised of disconnection of 28MW bulk electrical load.";
+const QUOTE = "AEMO has been advised disconnection of 28MW bulk electrical load.";
 const region = (id, extra = {}) => ({ region: id, window: { start: "2026-11-11T14:00:00Z", end: "2026-11-12T14:00:00Z" }, supply_lost: false, events: [], notices_checked: 104, notices_unread: 0, reason: `No grid emergency notice for ${id}.`, site_note: "Region-wide.", ...extra });
 const SA = region("SA1", {
   supply_lost: true,

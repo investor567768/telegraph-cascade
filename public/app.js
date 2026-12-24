@@ -26,7 +26,7 @@ const state = {
   scenario: "baseline",
   asOf: null,
   playing: null,
-  detonate: { target: null, hours: 168, scenario: "baseline", result: null, day: null, targets: null, contract: "" },
+  detonate: { target: null, hours: 168, scenario: "baseline", result: null, day: null, targets: null, contract: "", backup: "" },
   footprint: { input: normaliseProfile(getStorage("cascade-footprint-v3", {})), result: null, route: null },
   live: { running: false, events: [], source: null },
   query: "",
@@ -266,6 +266,7 @@ function paint({ fit = true, reveal = true } = {}) {
   if (g) {
     stage.render(g, { simulation: state.route === "detonate", fitView: fit, reveal });
     stage.setRegions(regionsFor(g));
+    stage.setRegions(state.route === "detonate" ? g.regions || [] : [], "simulated");
     applyDim(g);
     if (state.selected && g.nodes.some((n) => n.id === state.selected)) stage.select(state.selected, { focus: false });
   }
@@ -769,6 +770,7 @@ async function detonateControls() {
   select.value = d.target;
   select.onchange = () => {
     d.target = select.value;
+    showPower();
     runDetonate();
   };
   const seg = (items, key, label) => {
@@ -786,6 +788,41 @@ async function detonateControls() {
     s.style.setProperty("--i", String(items.findIndex(([v]) => v === d[key])));
     return s;
   };
+  // Power grid targets ask where you operate (the same states as My footprint) and how long backup power lasts.
+  const f = state.footprint.input;
+  const power = div("grid-inputs");
+  const showPower = () => {
+    const codes = t.targets.find((x) => x.id === d.target)?.states;
+    power.hidden = !codes;
+    if (!codes) return power.replaceChildren();
+    const chips = div("chips", ...codes.map((s) => {
+      const b = btn("chip toggle", s, () => {
+        f.states = f.states.includes(s) ? f.states.filter((x) => x !== s) : [...f.states, s];
+        b.setAttribute("aria-pressed", String(f.states.includes(s)));
+        save("cascade-footprint-v3", f);
+        runDetonate();
+      }, s);
+      b.setAttribute("aria-pressed", String(f.states.includes(s)));
+      return b;
+    }));
+    const hours = el("input");
+    hours.type = "number";
+    hours.min = "0";
+    hours.max = "720";
+    hours.step = "1";
+    hours.placeholder = "0";
+    hours.value = d.backup;
+    hours.setAttribute("aria-label", "Hours of backup power");
+    hours.onchange = () => {
+      const next = hours.value === "" ? "" : String(Math.min(720, Math.max(0, Math.round(+hours.value) || 0)));
+      hours.value = next;
+      if (next === d.backup) return;
+      d.backup = next;
+      runDetonate();
+    };
+    power.replaceChildren(el("div", "field", span("", "Where you operate"), chips), el("label", "field", span("", "Backup power at your sites (hours)"), hours));
+  };
+  showPower();
   const contract = el("textarea");
   contract.rows = 3;
   contract.maxLength = 2000;
@@ -797,6 +834,7 @@ async function detonateControls() {
     div("panel-head", el("h2", "", "Detonate"), badge("simulated", "Simulation")),
     el("p", "muted", "Simulate a hypothetical disruption. Dependants come from evidence; timing comes from how real cascades unfolded. Simulations never change incident records."),
     el("label", "field", span("", "What fails"), select),
+    power,
     el("div", "field", span("", "For how long"), seg([[24, "24 hours"], [168, "7 days"], [720, "30 days"]], "hours", "Duration")),
     el("div", "field", span("", "Scenario"), seg([["best", "Best"], ["baseline", "Baseline"], ["worst", "Worst"]], "scenario", "Scenario")),
     el("label", "field", span("", "Your contract (optional)"), contract),
@@ -810,7 +848,7 @@ async function runDetonate() {
   const n = ++detSeq;
   right.setAttribute("aria-busy", "true");
   try {
-    const { result } = await request("/api/detonate", { target: d.target, durationHours: d.hours, scenario: d.scenario, contract: d.contract || "" }, 60000);
+    const { result } = await request("/api/detonate", { target: d.target, durationHours: d.hours, scenario: d.scenario, contract: d.contract || "", ...(d.targets?.targets.find((x) => x.id === d.target)?.states ? { states: state.footprint.input.states, backupHours: +d.backup || 0 } : {}) }, 60000);
     if (n !== detSeq) return;
     d.result = { ...result, incidentId: "sim:" + result.target.id, seed: { name: result.target.name } };
     d.day = result.nodes.some((x) => x.exposedFromDay) ? result.horizonDays : null;
@@ -852,7 +890,8 @@ function detonateBrief(g) {
     div("brief-head", span("eyebrow", `Simulation · ${{ 24: "24 hours", 168: "7 days", 720: "30 days" }[d.hours]} · ${g.scenarioLabel}`), el("h1", "", g.target.name), el("p", "muted", "Hypothetical. Not a forecast and not a real incident.")),
     div("stats three", stat("Exposed", String(s.exposed ?? exposed.length), `within ${g.horizonDays} day${g.horizonDays > 1 ? "s" : ""}`), stat("Later or unclear", String(s.pending ?? later.length)), stat("Deepest order", String(s.depth ?? 0))),
     exposed.length ? section("Exposed in this scenario", ...exposed.slice(0, 14).map((n) => btn("finding action", `Open ${n.name}`, () => select(n.id), div("row", el("strong", "", n.name), n.exposedFromDay ? chip(`from day ${n.exposedFromDay}`, "mono") : null), el("small", "muted", n.relation || (n.services || []).map((x) => x.service).join(", ") || "")))) : null,
-    later.length ? section("Not exposed at this horizon", ...later.slice(0, 10).map((n) => div("unknown", icon("clock", 14), span("", `${n.name}${n.exposedFromDay ? ` · expected around day ${n.exposedFromDay}` : n.assumed ? " · reliance assumed only in the worst case" : " · no reliance seen"}`)))) : null,
+    later.length ? section("Not exposed at this horizon", ...later.slice(0, 10).map((n) => div("unknown", icon("clock", 14), span("", `${n.name}${n.userStated ? ` · ${n.relation}` : n.exposedFromDay ? ` · expected around day ${n.exposedFromDay}` : n.assumed ? " · reliance assumed only in the worst case" : " · no reliance seen"}`)))) : null,
+    g.observed ? section("A real loss of supply, for scale", el("p", "", g.observed.statement), el("q", "", g.observed.evidence[0].quote), div("row", ...g.observed.evidence.map((v) => link(v.url, icon("external", 13), `AEMO notice ${v.noticeId}`)))) : null,
     section("Assumptions", ...g.assumptions.map((a) => el("p", "assume", a))),
     g.wouldChange?.length ? details("What would change this", ...g.wouldChange.map((x) => el("p", "", x))) : null,
     g.openQuestions?.length ? section("Unknowns", ...g.openQuestions.map((x) => div("unknown", icon("question", 14), span("", x)))) : null,

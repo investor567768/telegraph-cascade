@@ -95,6 +95,9 @@ const port = await call(detonateHandler, { method: "POST", body: { target: "infr
 assert.equal(port.json.result.simulation, true);
 assert.equal(port.json.result.nodes.length, 1, "no dependants are drawn without evidence");
 assert.ok(port.json.result.openQuestions.some((q) => /Builder request/.test(q)));
+const power = await call(detonateHandler, { method: "POST", body: { target: "grid:vic1", durationHours: 168, states: ["VIC"], backupHours: 24 } });
+assert.equal(power.json.result.nodes[1].exposedFromDay, 1);
+for (const bad of [{ backupHours: -1 }, { backupHours: "x" }, { states: "VIC" }, { states: [1] }]) assert.equal((await call(detonateHandler, { method: "POST", body: { target: "grid:vic1", ...bad } })).status, 400);
 
 // Footprint catalogue and input bounds
 const fp = await call(footprintHandler, { url: "/api/footprint" });

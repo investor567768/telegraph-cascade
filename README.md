@@ -48,7 +48,7 @@ Colour shows the order of consequence (origin, 1st, 2nd, 3rd, 4th+). Halo size s
 | Route | What you can do |
 |---|---|
 | Live `/live` | Explore the cascade, select any node for its chain, money, quotes, verification and the calls behind it. Best, baseline and worst case change which unconfirmed consequences count; confirmed facts stay fixed. Run the investigation now and watch the map grow as answers stream in. |
-| Detonate `/detonate` | Simulate a 24-hour, 7-day or 30-day disruption of a shared provider (AWS Sydney, Akamai, Microsoft...) or an organisation (Telstra, Australia Post...). Dependants come from evidence; timing comes from how real cascades unfolded (for example Endeavour disclosed 6 days after Woolworths, Inghams 11). Paste contract terms to compute what is owed at each length. Port of Melbourne shows that no evidence exists yet instead of drawing guesses. |
+| Detonate `/detonate` | Simulate a 24-hour, 7-day or 30-day disruption of a shared provider (AWS Sydney, Akamai, Microsoft...) or an organisation (Telstra, Australia Post...). Dependants come from evidence; timing comes from how real cascades unfolded (for example Endeavour disclosed 6 days after Woolworths, Inghams 11). Paste contract terms to compute what is owed at each length. Power grid targets cover the five AEMO regions: enter the states where you operate and your hours of backup power to see when your sites would be exposed. Port of Melbourne shows that no evidence exists yet instead of drawing guesses. |
 | Replay `/replay` | Drag or play the timeline. Nodes, statuses, money, investor reaction and shaded regions change to what was published by that day only. |
 | Follow the money `/money` | Losses, displaced demand and investor reaction across the cascade, each with its basis and source. |
 | My footprint `/footprint` | Name your suppliers, customers, domain, regions and industries. Cascade finds every route a cascade could take to reach you, including through shared providers you never chose together, and draws it on the map. For the states where you operate it also lists the grid events AEMO reported on a chosen day, with AEMO's words and notice links; WA and the NT are outside that market and show as not covered. |
@@ -96,6 +96,7 @@ curl -s "$base/api/cascade?id=au-woolworths-dc&as_of=2026-12-15"     # what was 
 curl -s "$base/api/cascade?id=au-woolworths-dc&trace=org:inghams"    # chain of evidence to one node
 curl -N "$base/api/cascade?id=au-woolworths-dc&live=1"               # run now, server-sent events
 curl -s "$base/api/detonate" -H 'content-type: application/json' -d '{"target":"Telstra","durationHours":720,"scenario":"worst"}'
+curl -s "$base/api/detonate" -H 'content-type: application/json' -d '{"target":"grid:sa1","durationHours":168,"states":["SA"],"backupHours":48}'
 curl -s "$base/api/footprint" -H 'content-type: application/json' -d '{"domain":"example.com.au","suppliers":["Inghams"],"states":["QLD"]}'
 curl -s "$base/api/footprint" -H 'content-type: application/json' -d '{"states":["SA","WA"],"gridDate":"2026-11-12"}'   # a real loss of supply
 curl -s "$base/api/mcp" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'

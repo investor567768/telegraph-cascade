@@ -53,7 +53,7 @@ const TOOLS = [
   ["cascade_trace", "The chain of evidenced links from an incident's origin to one node, for example a supplier you depend on.", { ...id, nodeId: str }, ["incidentId", "nodeId"]],
   ["cascade_history", "Versions of a cascade and what changed between them. Earlier versions are kept.", id, ["incidentId"]],
   ["cascade_run_investigation", "Run the autonomous investigation now through Telegraph miners and return the new version and what changed. Takes up to a minute.", id, ["incidentId"]],
-  ["cascade_detonate", "Simulate a hypothetical disruption of a provider, organisation or infrastructure for 24, 168 or 720 hours under a best, baseline or worst scenario. Labelled simulation; dependants come from evidence.", { target: { type: "string", description: "Target id or name from cascade_detonate_targets" }, durationHours: { type: "number", enum: [24, 168, 720] }, scenario: { type: "string", enum: Object.keys(SCENARIOS) }, contract: { type: "string", description: "Optional contract terms to compute what is owed at each length" } }, ["target"]],
+  ["cascade_detonate", "Simulate a hypothetical disruption of a provider, organisation or infrastructure for 24, 168 or 720 hours under a best, baseline or worst scenario. Labelled simulation; dependants come from evidence.", { target: { type: "string", description: "Target id or name from cascade_detonate_targets" }, durationHours: { type: "number", enum: [24, 168, 720] }, scenario: { type: "string", enum: Object.keys(SCENARIOS) }, contract: { type: "string", description: "Optional contract terms to compute what is owed at each length" }, states: { ...arr, description: "For a power grid target: states where you operate, e.g. SA" }, backupHours: { type: "number", description: "For a power grid target: hours your backup power lasts, 0 to 720" } }, ["target"]],
   ["cascade_detonate_targets", "Targets that Detonate can simulate with evidence, and the scenario assumptions.", {}],
   ["cascade_footprint", "How cascades could reach your organisation: named suppliers or customers in a cascade, providers your domain shares with cascade organisations, regions or industries named in evidence, and grid events AEMO reported in the states where you operate.", { orgName: str, domain: str, suppliers: arr, customers: arr, states: arr, industries: arr, gridDate: { type: "string", description: "Market day to check for grid events, YYYY-MM-DD. Default: the last 24 hours" } }],
   ["cascade_capabilities", "The Telegraph miners Cascade uses, who built them, and the capabilities still missing.", {}],
@@ -101,7 +101,7 @@ async function call(name, a) {
       return { ...summary(graph), change: saved.change };
     }
     case "cascade_detonate":
-      return detonate({ target: a.target, durationHours: a.durationHours || 168, scenario: a.scenario || "baseline", contract: a.contract || "" });
+      return detonate({ target: a.target, durationHours: a.durationHours || 168, scenario: a.scenario || "baseline", contract: a.contract || "", states: a.states || [], backupHours: a.backupHours || 0 });
     case "cascade_detonate_targets":
       return { targets: targets().map((t) => ({ id: t.id, name: t.name, kind: t.kind, evidence: t.evidence !== false })), scenarios: SCENARIOS };
     case "cascade_footprint":

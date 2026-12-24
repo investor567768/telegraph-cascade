@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { ask } from "./telegraph.js";
 import { MINERS, readDependencies, readOutage, readObligations, keyOf } from "./capabilities.js";
+import { GRID_REGIONS, GRID_NAMES, statesIn, regionPlace, statePlace, OBSERVED_LOSS } from "./grid.js";
 import { placeOf } from "./places.js";
 import { stateOf } from "./cascade.js";
 
@@ -93,13 +94,14 @@ export function targets(cascades = loadCascades()) {
     ...(aws ? [{ ...aws, id: "provider:aws-sydney", name: "AWS Sydney (ap-southeast-2)", provider: aws.name, region: "ap-southeast-2" }] : []),
     ...list.filter((p) => p !== aws || true).slice(0, 8),
     ...["Telstra", "Australia Post", "Microsoft", "Google Cloud", "Woolworths Group", "Bunnings"].map((name) => ({ id: keyOf(name), name, kind: "organisation" })),
+    ...Object.keys(GRID_NAMES).map((r) => ({ id: "grid:" + r.toLowerCase(), name: `${GRID_NAMES[r]} power grid`, kind: "infrastructure", gridRegion: r, states: statesIn(r) })),
     { id: "infra:port-of-melbourne", name: "Port of Melbourne", kind: "infrastructure", evidence: false },
   ];
 }
 
 const status = (exposedAt, horizon) => (exposedAt <= horizon ? "simulated" : "unknown");
 
-export async function detonate({ target, durationHours = 168, scenario = "baseline", contract = "", env = process.env } = {}) {
+export async function detonate({ target, durationHours = 168, scenario = "baseline", contract = "", states = [], backupHours = 0, env = process.env } = {}) {
   const horizon = HORIZON[durationHours];
   const sc = SCENARIOS[scenario];
   if (!horizon || !sc) throw Error("durationHours must be 24, 168 or 720 and scenario best, baseline or worst");
@@ -121,6 +123,7 @@ export async function detonate({ target, durationHours = 168, scenario = "baseli
     nodes: [],
     links: [],
     findings: [],
+    questions: [],
     calls: [],
     assumptions: [sc.note],
     wouldChange: [],
@@ -135,7 +138,8 @@ export async function detonate({ target, durationHours = 168, scenario = "baseli
       `No Telegraph miner documents who depends on ${t.name}. Cascade does not draw dependants without evidence.`,
       "Builder request: port and freight dependency intelligence for Australian terminals (LIVE_PORT_CONGESTION_GENERAL or SHIPMENT_DELAY_RISK_GENERAL).",
     );
-  } else if (t.kind === "provider") await providerOutage(graph, t, { horizon, sc, durationHours, cascades, env });
+  } else if (t.gridRegion) gridOutage(graph, t, { scenario, durationHours, horizon, states, backupHours });
+  else if (t.kind === "provider") await providerOutage(graph, t, { horizon, sc, durationHours, cascades, env });
   else await organisationOutage(graph, t, { horizon, sc, lags, env });
 
   if (contract && typeof contract === "string") {
@@ -159,6 +163,7 @@ export async function detonate({ target, durationHours = 168, scenario = "baseli
     n.place = p;
   }
   const origin = graph.nodes[0];
+  if (t.gridRegion) origin.place = regionPlace(t.gridRegion);
   if (t.region === "ap-southeast-2") origin.place = { city: "Sydney", country: "Australia", lat: -33.8688, lon: 151.2093, region: "NSW", basis: "AWS names ap-southeast-2 Asia Pacific (Sydney)" };
   graph.stats = {
     nodes: graph.nodes.length,
@@ -168,6 +173,52 @@ export async function detonate({ target, durationHours = 168, scenario = "baseli
     calls: graph.calls.length,
   };
   return graph;
+}
+
+// Loss of supply in a grid region. No public source lists who is supplied where, so the only dependants drawn are the
+// states the user says they operate in. Everyone else stays an open question, as for the Port of Melbourne.
+const GRID_SCENARIOS = {
+  best: "Best case: only part of the region loses supply. Whether your sites are in that part is unknown, so none is counted as exposed.",
+  baseline: "Baseline: the whole region loses supply, and your sites are exposed once their backup power runs out.",
+  worst: "Worst case: the whole region loses supply and backup power does not start, so your sites are exposed at once.",
+};
+function gridOutage(graph, t, { scenario, durationHours, horizon, states, backupHours }) {
+  const wanted = [...new Set((Array.isArray(states) ? states : []).map((s) => String(s).toUpperCase()))];
+  const here = wanted.filter((s) => GRID_REGIONS[s] === t.gridRegion);
+  const backup = Math.min(720, Math.max(0, Number(backupHours) || 0));
+  const from = scenario === "worst" ? 0 : backup;
+  const exposed = scenario !== "best" && from < durationHours;
+  const h = (n) => `${n} hour${n === 1 ? "" : "s"}`;
+  graph.regions = t.states;
+  graph.observed = OBSERVED_LOSS;
+  graph.assumptions = [
+    GRID_SCENARIOS[scenario],
+    `The loss lasts ${h(durationHours)} without a break. That length is the one you chose, not an AEMO forecast.`,
+    backup ? `Backup power: ${h(backup)} at every site, as you entered.` : "Backup power: none entered, so none is assumed.",
+  ];
+  for (const s of here) {
+    const id = `you:${s.toLowerCase()}`;
+    const relation = exposed
+      ? from
+        ? `If your sites here lose supply, their backup runs out after ${h(from)}.`
+        : backup
+          ? "If your sites here lose supply and the backup does not start, they are without power from the first hour."
+          : "If your sites here lose supply, they are without power from the first hour."
+      : scenario === "best"
+        ? "Only part of the region loses supply; whether your sites are in it is unknown."
+        : `Backup of ${h(backup)} covers the whole ${h(durationHours)}.`;
+    const state = exposed ? "simulated" : "unknown";
+    const day = exposed && from ? Math.min(horizon, Math.ceil(from / 24)) : null;
+    graph.nodes.push({ id, name: `Your sites in ${s === "ACT" ? "the ACT" : s}`, kind: "organisation", place: statePlace(s), depth: 1, status: state, simulated: true, userStated: true, relation, ...(day ? { exposedFromDay: day } : {}) });
+    graph.links.push({ id: `sl_${graph.links.length}`, from: graph.origin, to: id, kind: "outage", status: state, relation, documented: false, basis: "You said you operate here", ...(day ? { exposedFromDay: day } : {}) });
+  }
+  if (!here.length)
+    graph.openQuestions.push(`Your own exposure: select ${t.states.join(" or ")} under "Where you operate" if you have sites there.`);
+  graph.openQuestions.push(
+    `Who else loses power in ${GRID_NAMES[t.gridRegion]}: no Telegraph miner documents which organisations have sites on this grid. Cascade does not draw dependants without evidence.`,
+    "Builder request: a sourced list of organisations' sites by state, or distributor outage records by suburb.",
+  );
+  graph.wouldChange.push("A loss that is shorter, or that covers only part of the region.", "Generators or batteries that run for longer, or refuelling.", "Sites on a separate supply, or work moved to another state.");
 }
 
 async function organisationOutage(graph, t, { horizon, sc, lags, env }) {
