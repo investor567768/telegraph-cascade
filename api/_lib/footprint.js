@@ -39,7 +39,7 @@ async function gridExposure({ states, gridDate, env }) {
   const r = await ask(
     MINERS.grid,
     { node_or_zone: regions.join(","), interval_start: window.start, window_hours: window.hours },
-    { question: `Did AEMO report loss of supply in ${regions.join(", ")} in the 24 hours from ${window.start}?`, env, timeout: 38_000 },
+    { question: `Did AEMO report loss of supply in ${regions.join(", ")} in the 24 hours from ${window.start}?`, env, timeout: 38_000, keep: (data) => regions.every((g) => readGridEvents(data).some((x) => x.region === g)) },
   );
   const read = new Map((r.ok ? readGridEvents(r.data) : []).map((x) => [x.region, x]));
   const out = regions.map((region) => {
@@ -58,7 +58,9 @@ async function gridExposure({ states, gridDate, env }) {
             ? `${x.noticesUnread} of AEMO's notices for this window could not be read just now, so this is unknown, not a sign that supply held.`
             : x?.events.length
               ? "AEMO reported a grid event but its notices do not say whether supply was lost."
-              : "AEMO's notices could not be read just now, so this is unknown, not a sign that supply held.",
+              : r.ok && !x
+                ? "The grid answer for this region was incomplete, so this is unknown, not a sign that supply held."
+                : "AEMO's notices could not be read just now, so this is unknown, not a sign that supply held.",
     };
   });
   const routes = out

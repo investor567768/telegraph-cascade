@@ -431,9 +431,19 @@ export function relevantSentences(text, words, max = 5) {
 
 // AEMO's grid emergency notices, one entry per region asked. supplyLost is true, false or null; null means AEMO's
 // notices do not settle it or could not all be read, and is never shown as "no loss". Figures are region-wide.
+// A region whose answer is malformed (a null region, event or notice) is left out, so the caller reports it as unknown.
 export function readGridEvents(data) {
   const list = Array.isArray(data?.regions) ? data.regions : data?.region ? [data] : [];
-  return list.map((r) => ({
+  return list.flatMap((r) => {
+    try {
+      return [readGridRegion(r)];
+    } catch {
+      return [];
+    }
+  });
+}
+function readGridRegion(r) {
+  return {
     region: r.region,
     window: { start: r.window?.start || null, end: r.window?.end || null },
     supplyLost: typeof r.supply_lost === "boolean" ? r.supply_lost : null,
@@ -456,7 +466,7 @@ export function readGridEvents(data) {
     })),
     siteNote: norm(r.site_note),
     scope: norm(r.scope),
-  }));
+  };
 }
 
 export function readPrice(data) {

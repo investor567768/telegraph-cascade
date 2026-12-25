@@ -8,7 +8,7 @@ import { readGridEvents, MINERS } from "../api/_lib/capabilities.js";
 import { ask } from "../api/_lib/telegraph.js";
 
 const N = (id) => `https://nemweb.com.au/Reports/CURRENT/Market_Notice/NEMITWEB1_MKTNOTICE_20261112.R${id}`;
-const QUOTE = "AEMO has been advised of disconnection of 28MW bulk electrical load.";
+const QUOTE = "AEMO has been advised disconnection of 28MW bulk electrical load.";
 const region = (id, extra = {}) => ({ region: id, window: { start: "2026-11-11T14:00:00Z", end: "2026-11-12T14:00:00Z" }, supply_lost: false, events: [], notices_checked: 104, notices_unread: 0, reason: `No grid emergency notice for ${id}.`, site_note: "Region-wide.", ...extra });
 const SA = region("SA1", {
   supply_lost: true,
@@ -64,6 +64,30 @@ test("Notices that cannot be read are unknown, never no loss", () =>
     assert.equal(r.routes.some((x) => x.route === "grid"), false);
     assert.equal(r.calls.at(-1).ok, false);
   }));
+
+test("A malformed answer leaves that region unknown, keeps the other routes, and is asked again next time", async () => {
+  const good = SA.events[0];
+  const broken = [null, "x", region("VIC1", { events: [null] }), region("VIC1", { events: {} }), region("VIC1", { events: [{ ...good, notices: [null] }] }), region("VIC1", { events: [{ ...good, notices: 7 }] })];
+  let day = 1;
+  for (const bad of broken) {
+    const gridDate = `2026-10-${String(++day).padStart(2, "0")}`;
+    await withGrid((id) => (id === "SA1" ? SA : bad), async (seen) => {
+      for (let i = 1; i <= 2; i++) {
+        const r = await footprint({ states: ["SA", "VIC"], suppliers: ["Inghams"], gridDate, env: {} });
+        const vic = r.grid.regions.find((x) => x.region === "VIC1");
+        assert.deepEqual([vic.supplyLost, vic.events], [null, []]);
+        assert.match(vic.reason, /incomplete, so this is unknown/);
+        assert.equal(r.grid.regions.find((x) => x.region === "SA1").supplyLost, true);
+        assert.ok(r.routes.some((x) => x.route === "supplier"), "the supplier route is still there");
+        assert.equal(seen.length, i, "a malformed answer is not cached");
+      }
+    });
+  }
+  await withGrid(region, async (seen) => {
+    for (let i = 0; i < 2; i++) await footprint({ states: ["VIC"], gridDate: "2026-10-20", env: {} });
+    assert.equal(seen.length, 1, "a complete answer is cached");
+  });
+});
 
 test("Only WA and NT: not covered, and nothing is asked", () =>
   withGrid(region, async (seen) => {

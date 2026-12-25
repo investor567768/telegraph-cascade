@@ -266,9 +266,10 @@ const redact = (payload) =>
 
 /**
  * Ask one named miner. `miner` comes from the capability registry (id, slug, endpoint, method, direct URL).
+ * `keep(data)` decides whether an answer is worth caching: a miner can answer 200 with a body that cannot be used.
  * Returns { ok, data, provenance }. Never throws for network or miner failures; the failure is part of provenance.
  */
-export async function ask(miner, payload, { question = "", timeout = 45_000, env = process.env, useCache = true } = {}) {
+export async function ask(miner, payload, { question = "", timeout = 45_000, env = process.env, useCache = true, keep = null } = {}) {
   const c = config(env);
   // A capability without a miner id has nothing for the node to route, so it is asked at its own endpoint or not at all.
   const mode = miner.id ? transport(env) : c.allowDirect ? "direct-endpoint" : "none";
@@ -321,7 +322,7 @@ export async function ask(miner, payload, { question = "", timeout = 45_000, env
     warnings: a.warnings || null,
   };
   const value = { ok: !!result.ok && a.data != null, data: a.data ?? null, provenance };
-  if (value.ok) cache.set(key, { at: Date.now(), value });
+  if (value.ok && (!keep || keep(value.data))) cache.set(key, { at: Date.now(), value });
   if (cache.size > 400) cache.delete(cache.keys().next().value);
   return value;
 }
