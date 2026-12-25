@@ -10,6 +10,7 @@ import { amountOf, relevantSentences, readDependencies } from "../api/_lib/capab
 import { mentions, listed } from "../api/_lib/entities.js";
 import { projectAsOf, pathTo, diff, isMaterial, marketAsOf } from "../public/core.js";
 import { referenceLags } from "../api/_lib/detonate.js";
+import { footprint } from "../api/_lib/footprint.js";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const step = (supplier, customer, supplies, date) => ({
@@ -260,4 +261,19 @@ test("Detonate timing comes from observed disclosure lags in saved cascades", ()
     assert.ok(r.at >= "2026-12-01");
   }
   assert.ok(Object.keys(lags.summary).length >= 1);
+});
+
+test("A named organisation without a supply link to the origin says so and has no step number", async () => {
+  const r = await footprint({ suppliers: ["Inghams"], env: {} });
+  assert.ok(r.routes.length);
+  for (const x of r.routes) {
+    assert.doesNotMatch(x.statement, /null|step\(s\)|\b1 steps\b/);
+    if (x.depth === null) {
+      const provider = x.chain.some((l) => /^provider:/.test(l.from) || /^provider:/.test(l.to));
+      assert.match(x.statement, /appears in the .+ cascade with no supply link to the origin/);
+      assert.equal(/the only path between them is a shared provider \(.+\)/.test(x.statement), provider);
+    } else assert.match(x.statement, x.depth === 1 ? /is the origin of/ : new RegExp(`is ${x.depth - 1} steps? from the origin of`));
+  }
+  const depths = r.routes.map((x) => x.depth ?? 99);
+  assert.deepEqual(depths, [...depths].sort((a, b) => a - b), "linked routes come first");
 });

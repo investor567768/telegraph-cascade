@@ -250,7 +250,8 @@ function current() {
 }
 function withYou(g, r) {
   if (!r.via) return g;
-  const you = { id: "you", name: state.footprint.result?.self?.name || "Your organisation", kind: "organisation", status: "unknown", depth: (g.nodes.find((n) => n.id === r.via)?.depth ?? 0) + 1, tags: ["you"], place: null };
+  const via = g.nodes.find((n) => n.id === r.via);
+  const you = { id: "you", name: state.footprint.result?.self?.name || "Your organisation", kind: "organisation", status: "unknown", depth: via?.depth == null ? null : via.depth + 1, tags: ["you"], place: null };
   return { ...g, nodes: [...g.nodes, you], links: [...g.links, { id: "l_you", from: r.via, to: "you", kind: r.route === "shared provider" ? "infrastructure" : "dependency", status: r.route === "shared provider" ? "observed" : "documented", relation: r.statement }] };
 }
 // Shading only where the organisation's own dated notices name an affected area (projected to the replay date).

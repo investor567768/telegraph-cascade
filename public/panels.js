@@ -5,7 +5,7 @@ import { STATUS, KINDS, pathTo, audM, range } from "./core.js";
 
 export const badge = (status, text) => span(`badge st-${status}`, text || STATUS[status]?.label || status);
 export const chip = (text, cls = "") => span(`chip ${cls}`, text);
-const order = (d) => (d === 0 ? "Origin" : d == null ? "Infrastructure" : `${["", "1st", "2nd", "3rd"][d] || d + "th"}-order consequence`);
+const order = (d, kind) => (d === 0 ? "Origin" : d == null ? (kind === "organisation" ? "No supply link to the origin" : "Infrastructure") : `${["", "1st", "2nd", "3rd"][d] || d + "th"}-order consequence`);
 const host = (u) => {
   try {
     return new URL(u).hostname.replace(/^www\./, "");
@@ -104,7 +104,7 @@ export function nodeInspector(graph, id, { onPick, onClose }) {
   const money = (n.money || []).filter((m) => m.low != null || m.measure);
   const head = div(
     "insp-head",
-    div("row", span("eyebrow", `${KINDS[n.kind] || n.kind} · ${order(n.depth)}`), btn("icon-btn", "Close", onClose, icon("x", 16))),
+    div("row", span("eyebrow", `${KINDS[n.kind] || n.kind} · ${order(n.depth, n.kind)}`), btn("icon-btn", "Close", onClose, icon("x", 16))),
     el("h1", "", n.name),
     div("row wrap", badge(n.status), n.ticker ? chip(`ASX: ${n.ticker}`) : null, n.industry ? chip(n.industry) : null),
     el("p", "muted", STATUS[n.status]?.label ? explain(n) : ""),

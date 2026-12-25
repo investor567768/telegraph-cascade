@@ -229,7 +229,7 @@ export function createStage(host, { onSelect = () => {}, onHover = () => {}, onB
       tabindex: "0",
       role: "button",
       "data-id": n.id,
-      "aria-label": `${n.name}. ${n.kind}. ${n.depth === 0 ? "Origin" : n.depth != null ? `Order ${n.depth}` : "Infrastructure"}. ${n.status}.`,
+      "aria-label": `${n.name}. ${n.kind}. ${n.depth === 0 ? "Origin" : n.depth != null ? `Order ${n.depth}` : n.kind === "organisation" ? "No supply link to the origin" : "Infrastructure"}. ${n.status}.`,
     });
     const glyph = svg("g", { class: "glyph" });
     const r = radius(n);

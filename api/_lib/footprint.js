@@ -93,6 +93,15 @@ async function gridExposure({ states, gridDate, env }) {
   };
 }
 
+// An organisation can sit in a cascade's evidence with no supply link joining it to the origin: it has no depth then, and
+// the only path, if there is one, runs through a provider that both sides use.
+function position(g, hit, chain) {
+  if (hit.depth === 0) return `is the origin of the ${g.seed.name} cascade`;
+  if (hit.depth != null) return `is ${hit.depth} step${hit.depth === 1 ? "" : "s"} from the origin of the ${g.seed.name} cascade`;
+  const shared = g.nodes.filter((n) => n.kind === "provider" && chain.some((l) => l.from === n.id || l.to === n.id)).map((n) => n.name);
+  return `appears in the ${g.seed.name} cascade with no supply link to the origin${shared.length ? `; the only path between them is a shared provider (${shared.join(", ")})` : ""}`;
+}
+
 export async function footprint({ orgName = "", domain = "", suppliers = [], customers = [], states = [], industries = [], gridDate = "", env = process.env } = {}) {
   const cascades = loadCascades();
   const names = [...suppliers, ...customers].filter((x) => typeof x === "string").map((x) => x.trim().slice(0, 80)).filter(Boolean).slice(0, 20);
@@ -117,9 +126,9 @@ export async function footprint({ orgName = "", domain = "", suppliers = [], cus
         viaName: hit.name,
         route: suppliers.includes(name) ? "supplier" : "customer",
         status: hit.status,
-        depth: (hit.depth ?? 0) + 1,
+        depth: hit.depth == null ? null : hit.depth + 1,
         chain: (chain || []).map((l) => ({ from: l.from, to: l.to, relation: l.relation, status: l.status })),
-        statement: `${hit.name}, which you named as a ${suppliers.includes(name) ? "supplier" : "customer"}, is ${hit.depth === 0 ? "the origin" : `${hit.depth} step(s) from the origin`} of the ${g.seed.name} cascade (${hit.status}).`,
+        statement: `${hit.name}, which you named as a ${suppliers.includes(name) ? "supplier" : "customer"}, ${position(g, hit, chain || [])} (${hit.status}).`,
       });
     }
   }
@@ -178,7 +187,7 @@ export async function footprint({ orgName = "", domain = "", suppliers = [], cus
   routes.push(...gridRoutes);
   if (call) calls.push(call);
   const rank = { supplier: 0, customer: 0, "shared provider": 1, grid: 2, region: 2, industry: 3 };
-  routes.sort((a, b) => rank[a.route] - rank[b.route] || a.depth - b.depth);
+  routes.sort((a, b) => rank[a.route] - rank[b.route] || (a.depth ?? 99) - (b.depth ?? 99));
   return {
     self,
     routes,
